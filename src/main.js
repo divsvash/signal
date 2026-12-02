@@ -239,3 +239,46 @@ const stages = [
 ];
 stages.forEach(s => { s.pts = s.path.map(n => NODE[n]); s.len = [0]; for (let i = 1; i < s.pts.length; i++) s.len.push(s.len[i - 1] + s.pts[i].distanceTo(s.pts[i - 1])); });
 
+/* ---------- ui ---------- */
+const stepsEl = document.getElementById('steps');
+stages.forEach((s, i) => { if (!i || stages[i - 1].g !== s.g) { const h = document.createElement('div'); h.className = 'sg'; h.textContent = s.g; stepsEl.appendChild(h); } const b = document.createElement('button'); b.innerHTML = `<b>${i + 1}</b>${s.t}`; b.onclick = () => go(i, true); stepsEl.appendChild(b); });
+const labelsEl = document.getElementById('labels');
+const labelDefs = [['Laptop', P.laptop, 5.2, 'laptop'], ['Home router', P.router, 4.6, 'router'], ['ISP exchange', P.isp, 7.2, 'isp'], ['Backbone router', P.core1, 4.6, 'core1'], ['Backbone router', P.core2, 4.6, 'core2'], ['Data centre', DC, 8.2], ['Web server', P.server, 4.6, 'server'], ['DNS resolver', P.dns, 4.6, 'dns']];
+const labelEls = labelDefs.map(([t, p, h]) => { const e = document.createElement('div'); e.className = 'lbl'; e.textContent = t; labelsEl.appendChild(e); return {e, p, h}; });
+
+let cur = 0, prog = 0, playing = true, camT = 0, cardT = []; const STAGE_TIME = 6.5;
+const mid = (a, b) => a.clone().lerp(b, 0.5);
+const fHome = mid(P.laptop, P.router), fServer = mid(P.server, DC);
+const focus = stages.map(st => { const bb = new THREE.Box3().setFromPoints(st.pts); const c = bb.getCenter(new THREE.Vector3()); c.y = 0; return c; });
+const zooms = stages.map(st => { const bb = new THREE.Box3().setFromPoints(st.pts); const sz = bb.getSize(new THREE.Vector3()); return Math.max(8, 0.62 * Math.hypot(sz.x, sz.z) * 0.9 + 6); });
+let tgtGoal = focus[0].clone(), zoomGoal = zooms[0];
+const $ = id => document.getElementById(id);
+function render(i) {
+  const s = stages[i];
+  $('cnum').textContent = `STEP ${i + 1} OF ${stages.length}`; $('ctitle').textContent = s.t; $('cbody').textContent = s.b;
+  $('chdr').innerHTML = s.hdr.map((h, k) => `<div class="${(s.chg || []).includes(k) ? 'chg' : ''}">${h[0]}<span>${h[1]}</span></div>`).join('');
+  const cw = $('card').querySelector('.cbwrap'); if (cw) cw.remove(); if (s.bub) $('cbody').insertAdjacentHTML('afterend', `<div class="cbwrap">${BUB(s.bub > 1)}</div>`);
+  cardT.forEach(clearTimeout); cardT = [];
+  const hexEl = $('chdr').querySelector('.hexl'); if (hexEl) hexEl.remove(); if (s.hex) { $('chdr').insertAdjacentHTML('beforeend', `<div class="hexl">${MSG_BYTES.map((v, i) => `<span><u>${MSG[i] === ' ' ? '␣' : MSG[i]}</u>${v.toString(16).padStart(2, '0')}</span>`).join('')}</div>`); $('chdr').querySelectorAll('.hexl span').forEach((el, i) => cardT.push(setTimeout(() => el.classList.add('on'), 500 + i * 160))); }
+  [...stepsEl.querySelectorAll('button')].forEach((b, k) => b.classList.toggle('on', k === i));
+  layerDefs.forEach(([k]) => { layers[k].visible = s.show.includes(k); });
+  let y = 0; layerDefs.forEach(([k]) => { if (layers[k].visible) { layers[k].position.y = y - (layers[k].userData.y - layers[k].userData.h / 2) + y * 0; } });
+  // restack visible layers from bottom
+  y = 0; layerDefs.forEach(([k, , h]) => { const l = layers[k]; if (!l.visible) return; l.position.y = y - (l.userData.y - h / 2); y += h + 0.03; });
+  s.path.forEach(n => revealSite(SITE_OF[n]));
+  tgtGoal.copy(focus[i]); zoomGoal = zooms[i];
+  labelEls.forEach((l, k) => {
+    const key = labelDefs[k][3]; const site = key ? SITE_OF[key] : 'dc';
+    let vis = !!revState[site];
+    const prio = key ? s.path.indexOf(key) : s.path.indexOf('server');
+    if (vis && MOBILE) vis = prio >= 0; // phones: only the current step's sites get labels
+    l.e.style.visibility = vis ? 'visible' : 'hidden';
+    l.e.dataset.prio = prio;
+  });
+  pulse = 1;
+}
+let pulse = 0;
+function go(i, manual) { cur = (i + stages.length) % stages.length; prog = 0; render(cur); if (manual) playing = false, $('play').textContent = 'Play'; }
+$('prev').onclick = () => go(cur - 1, true); $('next').onclick = () => go(cur + 1, true);
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(cur + 1, true); if (e.key === 'ArrowLeft') go(cur - 1, true); if (e.key === ' ') $('play').click(); });
