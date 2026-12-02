@@ -52,3 +52,17 @@ function cloud(x, y, z, s = 1) {
   [[0, 0, 0.9], [0.9, 0.2, 0.7], [-0.9, 0.1, 0.65], [0.35, 0.55, 0.65]].forEach(([a, b, r]) => { const g = new THREE.IcosahedronGeometry(r * s, 1); g.scale(1, 0.75, 0.75); g.translate(x + a * s, y + b * s, z); add(g, 12); });
 }
 const slab = (w, d, x, z, h = 0.2) => box(w, h, d, x, -h, z);
+// window grid on the +x and +z faces of a block
+function windows(bx, by, bz, w, h, d, cols, rows, ww = 0.45, wh = 0.6) {
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    const px = -w / 2 + (c + 0.5) * w / cols, py = by + (r + 0.5) * h / rows;
+    box(ww, wh, 0.06, bx + px, py - wh / 2, bz + d / 2 + 0.03);
+  }
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    const pz = -d / 2 + (c + 0.5) * d / cols, py = by + (r + 0.5) * h / rows;
+    box(0.06, wh, ww, bx + w / 2 + 0.03, py - wh / 2, bz + pz);
+  }
+}
+function antenna(x, y, z, h = 1.6) { cyl(0.05, h, x, y, z, 6); box(0.7, 0.04, 0.04, x, y + h * 0.85, z); box(0.5, 0.04, 0.04, x, y + h * 0.65, z); }
+function dish(x, y, z) { cyl(0.05, 0.5, x, y, z, 6); const g = new THREE.SphereGeometry(0.45, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2.4); g.translate(x, y + 0.7, z); add(g, 50); }
+
