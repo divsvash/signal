@@ -538,3 +538,49 @@ function anRender(fresh) {
   else order.forEach(([k, st]) => { if (anStep >= st) { const isNew = fresh && ((k === 'data' && anStep === 1) || (k === 'tcp' && anStep === 2) || (k === 'ip' && anStep === 3) || ((k === 'eth' || k === 'fcs') && anStep === 4)); h += pk[k].bytes.map((b, i) => `<span class="by ${cls[k]}${isNew ? ' new' : ''}" title="${pk[k].name}">${b.toString(16).padStart(2, '0')}${k === 'data' ? `<i>${MSG[i] === ' ' ? '␣' : MSG[i]}</i>` : ''}</span>`).join(''); } });
   const total = order.reduce((n, [k, st]) => n + (anStep >= st ? pk[k].bytes.length : 0), 0);
   $('an-hex').innerHTML = `<div class="hexgrid">${h}</div><div class="hexlegend"><span class="by l-eth">Ethernet</span><span class="by l-ip">IP</span><span class="by l-tcp">TCP</span><span class="by l-data">Payload</span><b>${anStep ? total + ' bytes on the wire' : MSG.length + ' characters'}</b></div>`;
+  // field cards
+  const show = [['eth', 4], ['ip', 3], ['tcp', 2], ['data', 1], ['fcs', 4]].filter(([k, st]) => anStep >= st);
+  $('an-cards').innerHTML = show.map(([k]) => { const L = pk[k], PL = prev && prev[k]; return `<div class="acard"><h4>${L.name}<span>${L.bytes.length} B</span></h4><p>${L.note}</p><table>${L.fields.map((f, i) => { const chg = PL && PL.fields[i].v !== f.v; return `<tr class="${chg ? 'chg' : ''}"><td>${f.k}</td><td>${f.v}</td><td>${k === 'data' ? hx(L.bytes.slice(0, 8)) + ' …' : hx(L.bytes.slice(f.off, f.off + f.len))}</td></tr>`; }).join('')}</table></div>`; }).join('');
+  assignT.forEach(clearTimeout); assignT = [];
+  if (anStep === 0) $('an-hex').querySelectorAll('.assign span').forEach((el, i) => assignT.push(setTimeout(() => el.classList.add('on'), 500 + i * 160)));
+}
+function anOpen(step = 0, hop = 0) { anStep = step; anHop = hop; anPlay = true; $('an-pl').textContent = 'Pause'; if (anat.hidden && ov.hidden) { anResume = playing; playing = false; $('play').textContent = 'Play'; } anat.hidden = false; anRender(true); anAuto(); }
+let anResume = false;
+function anClose() { anat.hidden = true; clearTimeout(anTimer); assignT.forEach(clearTimeout); assignT = []; if (anResume) { playing = true; $('play').textContent = 'Pause'; anResume = false; } }
+function anAuto() { clearTimeout(anTimer); if (!anPlay) return; anTimer = setTimeout(() => { if (!anPlay) return; if (anStep < 4) anStep++; else if (anHop < HOPS.length - 1) anHop++; else { anStep = 0; anHop = 0; } anRender(true); anAuto(); }, anStep === 0 ? 7000 : 3200); }
+$('an-x').onclick = anClose; anat.addEventListener('click', e => { if (e.target === anat) anClose(); });
+$('an-prev').onclick = () => { anPlay = false; $('an-pl').textContent = 'Play'; if (anStep === 4 && anHop > 0) anHop--; else anStep = Math.max(0, anStep - 1); anRender(true); };
+$('an-next').onclick = () => { anPlay = false; $('an-pl').textContent = 'Play'; if (anStep === 4 && anHop < HOPS.length - 1) anHop++; else anStep = Math.min(4, anStep + 1); anRender(true); };
+$('an-pl').onclick = () => { anPlay = !anPlay; $('an-pl').textContent = anPlay ? 'Pause' : 'Play'; if (anPlay && anStep === 4 && anHop === HOPS.length - 1) { anStep = 0; anHop = 0; anRender(true); } anAuto(); };
+addEventListener('keydown', e => { if (!anat.hidden && e.key === 'Escape') anClose(); });
+
+$('in-anat').onclick = () => { closeInside(); anOpen(0, 0); };
+root.addEventListener('scroll', () => { root.scrollLeft = 0; root.scrollTop = 0; });
+const devbar = document.createElement('div'); devbar.id = 'devbar';
+devbar.innerHTML = '<span>Look inside:</span>' + [['Laptop', 'laptop'], ['Router', 'router'], ['ISP', 'isp'], ['DNS', 'dns'], ['Core 1', 'core1'], ['Core 2', 'core2'], ['Server', 'server']].map(([t, k]) => `<button type="button" data-k="${k}">${t}</button>`).join('');
+root.appendChild(devbar); [...devbar.querySelectorAll('button')].forEach(b => b.onclick = () => openInside(b.dataset.k));
+// clickable labels
+labelEls.forEach((l, k) => { const key = labelDefs[k][3]; if (!key) return; l.e.classList.add('btn'); l.e.innerHTML = MOBILE ? labelDefs[k][0] : `${labelDefs[k][0]}<span> · look inside</span>`; l.e.setAttribute('role', 'button'); l.e.tabIndex = 0; l.e.onclick = () => openInside(key); l.e.onkeydown = ev => { if (ev.key === 'Enter') openInside(key); }; });
+// click on the device itself
+const hitDefs = [['laptop', P.laptop, [3, 2.6, 2.4], 1.3], ['router', P.router, [2, 1.8, 1.6], 1.0], ['isp', new THREE.Vector3(P.isp.x, 0, P.isp.z - 0.9), [5.4, 5.4, 4.6], 2.7], ['core1', new THREE.Vector3(P.core1.x, 0, P.core1.z + 0.4), [5, 3.6, 5.4], 1.8], ['core2', new THREE.Vector3(P.core2.x, 0, P.core2.z + 0.4), [5, 3.6, 5.4], 1.8], ['server', new THREE.Vector3(P.server.x, 0, P.server.z + 0.2), [3.8, 2.9, 1.8], 1.4], ['dns', new THREE.Vector3(P.dns.x, 0, P.dns.z + 0.4), [5, 3.6, 5.4], 1.8]];
+const hits = hitDefs.map(([k, p, [w, h, d], cy]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.material.visible = false; m.position.set(p.x, cy, p.z); m.userData.key = k; scene.add(m); return m; });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+function pickAt(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(hits)[0]; return h ? h.object.userData.key : null; }
+renderer.domElement.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const k = pickAt(e); if (k) openInside(k); });
+renderer.domElement.addEventListener('pointermove', e => { renderer.domElement.style.cursor = pickAt(e) ? 'pointer' : 'grab'; });
+
+(function () {
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'card-anat'; btn.textContent = 'Show every field in this packet';
+  $('card').appendChild(btn);
+  const map = {'Your message becomes bytes': [0, 0], 'Transport header (TCP)': [2, 0], 'Network header (IP)': [3, 0], 'Link header (Ethernet)': [4, 0], 'Home router: NAT': [4, 1], 'ISP exchange': [4, 2], 'Backbone routers': [4, 3], 'Data centre: delivered': [4, 4]};
+  btn.onclick = () => { const m = map[stages[cur].t] || [4, 0]; anOpen(m[0], m[1]); };
+})();
+const subst = o => { for (const k in o) { const v = o[k]; if (typeof v === 'string') o[k] = v.split('192.168.1.8').join(LIP).split('192.168.1.1').join(GW).split('51724').join(String(SP)).split('40911').join(String(NATP)); else if (v && typeof v === 'object' && !v.isVector3 && !v.isObject3D) subst(v); } };
+stages.forEach(st => { subst(st.hdr); st.b = st.b.split('192.168.1.1').join(GW); }); subst(INSIDE);
+
+render(0); frame();
+const qi = new URLSearchParams(location.search).get("in"); if (qi) openInside(qi.split(",")[0], +(qi.split(",")[1] || 0));
+const qa = new URLSearchParams(location.search).get("an"); if (qa) anOpen(+qa.split(",")[0], +(qa.split(",")[1] || 0));
+window.__go = i => { playing = false; go(i, true); prog = 0.99; };
+const q = new URLSearchParams(location.search).get('s'); if (q !== null) { playing = false; go(+q, true); prog = 0.99; const d = tgtGoal.clone().sub(controls.target); controls.target.add(d); camera.position.add(d); zoomSize = zoomGoal; }
