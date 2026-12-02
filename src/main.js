@@ -306,7 +306,7 @@ function frame() {
     tmp.copy(tgtGoal).sub(controls.target).multiplyScalar(k); controls.target.add(tmp); camera.position.add(tmp);
     zoomSize += (zoomGoal - zoomSize) * k;
   }
-  const asp = W() / H(); const zs = zoomSize * Math.max(1, 1.5 / asp); camera.left = -zs * asp; camera.right = zs * asp; camera.top = zs; camera.bottom = -zs; camera.updateProjectionMatrix();
+  const asp = W() / H(); const zs = zoomSize * Math.max(1, (MOBILE ? 1.3 : 1.5) / asp), yo = MOBILE ? zs * 0.1 : 0; camera.left = -zs * asp; camera.right = zs * asp; camera.top = zs + yo; camera.bottom = -zs + yo; camera.updateProjectionMatrix();
   controls.update();
   const cw = W(), ch = H(), sr = stage.getBoundingClientRect();
   labelEls.forEach(l => { tmp.copy(l.p); tmp.y = l.h; tmp.project(camera); const px = (tmp.x * 0.5 + 0.5) * cw, py = (-tmp.y * 0.5 + 0.5) * ch; l.e.style.left = (px + sr.left) + 'px'; l.e.style.top = (py + sr.top) + 'px'; l.e.classList.toggle('off', px < -50 || px > cw + 50 || py < 30 || py > ch - 4); });

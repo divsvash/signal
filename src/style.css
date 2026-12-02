@@ -24,12 +24,12 @@ h1{margin:6px 0 6px;font-size:30px;letter-spacing:-.02em}header p{margin:0;font-
 #bar{width:180px;height:4px;border-radius:4px;background:#e2e4f7;overflow:hidden}#fill{display:block;height:100%;width:0;background:var(--b)}
 @media(max-width:900px){#steps{display:none}header{left:16px}}
 @media(max-width:700px){
-#stage{top:60px;bottom:auto;height:290px}
+#stage{top:56px;bottom:318px;height:auto}
 header{left:14px;top:10px;right:14px;max-width:none}
 header p{display:none}
 .eyebrow{font-size:9px}
 h1{font-size:19px;margin:3px 0 0}
-#card{top:auto;bottom:70px;right:10px;left:10px;width:auto;padding:11px 13px;border-radius:12px;max-height:207px;overflow-y:auto}
+#card{top:auto;bottom:58px;right:10px;left:10px;width:auto;padding:11px 13px;border-radius:12px;height:208px;overflow-y:auto}
 #card h2{font-size:14.5px;margin:4px 0 4px}
 #card p{font-size:11.5px;line-height:1.4}
 .num{font-size:9px}
@@ -133,4 +133,4 @@ h1{font-size:19px;margin:3px 0 0}
 #devbar span{font-size:11px;font-weight:700;color:var(--bl);white-space:nowrap}
 #devbar button{all:unset;cursor:pointer;flex:none;border:1.5px solid var(--b);border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600;color:var(--b);background:#fff}
 @media(max-width:900px){#devbar{display:flex;z-index:20;top:118px}#inside{padding-top:152px;align-items:start}}
-@media(max-width:700px){#devbar{top:358px;left:10px;right:10px}#devbar span{display:none}#devbar button{padding:4px 11px;font-size:10.5px}#inside{padding-top:70px}}
+@media(max-width:700px){#devbar{top:auto;bottom:274px;left:10px;right:10px}#devbar span{display:none}#devbar button{padding:4px 11px;font-size:10.5px}#inside{padding-top:70px}}
