@@ -105,3 +105,47 @@ antenna(-0.2, 4.45, 4.6, 2.4); dish(-3.8, 4.45, 4.7);
 box(1.2, 1.8, 0.08, -2, 0, 5.74);
 tree(1.6, 7, 0.9); tree(-5.4, 7.5, 0.8);
 
+// --- core routers (carrier-grade rack cabinets in small huts) ---
+function coreSite(c, rot = 0) {
+  slab(6, 5.5, c.x, c.z);
+  box(4.4, 2.6, 3.4, c.x, 0, c.z - 0.4); box(4.7, 0.2, 3.7, c.x, 2.6, c.z - 0.4);
+  windows(c.x, 0.7, c.z - 0.4, 4.4, 1.6, 3.4, 4, 1, 0.5, 0.7);
+  // visible rack cabinets out front
+  for (let i = 0; i < 3; i++) {
+    const x = c.x - 1.3 + i * 1.3;
+    box(1.0, 2.4, 0.9, x, 0, c.z + 1.8);
+    for (let s = 0; s < 6; s++) box(0.8, 0.07, 0.04, x, 0.25 + s * 0.35, c.z + 2.27);
+  }
+  antenna(c.x + 1.6, 2.8, c.z - 1.4, 2); dish(c.x - 1.5, 2.8, c.z - 1.2);
+}
+curGrp = 'core1'; OFFV.copy(SITE.core1); coreSite(P.core1); tree(P.core1.x - 3.8, P.core1.z + 2.5, 1); tree(P.core1.x + 3.6, P.core1.z - 2, 0.9);
+curGrp = 'core2'; OFFV.copy(SITE.core2); coreSite(P.core2); tree(P.core2.x + 3.6, P.core2.z + 2.5, 1.1);
+
+// --- data centre ---
+curGrp = 'dc';
+OFFV.copy(SITE.dc);
+{
+  const c = new THREE.Vector3(19.5, 0, -12);
+  slab(15, 11, c.x, c.z);
+  box(12, 4.2, 6, c.x, 0, c.z - 1); box(12.3, 0.25, 6.3, c.x, 4.2, c.z - 1);
+  for (let i = 0; i < 9; i++) box(0.14, 2.2, 0.06, c.x - 5 + i * 1.25, 1.2, c.z + 2.03);          // louvre slats front
+  for (let i = 0; i < 9; i++) box(0.06, 2.2, 0.14, c.x + 6.03, 1.2, c.z - 3.5 + i * 0.7);
+  box(1.6, 2.3, 0.08, c.x, 0, c.z + 2.06);
+  for (let i = 0; i < 3; i++) { box(2.2, 1.0, 1.6, c.x - 3.5 + i * 3.5, 4.45, c.z - 1); cyl(0.6, 0.1, c.x - 3.5 + i * 3.5, 5.45, c.z - 1, 20); }
+  [[-5.8, 3.5], [-5.8, 2], [-5.8, 0.5]].forEach(([a, b]) => cyl(0.55, 2.2, c.x + a - 0.8, 0, c.z + b - 5, 18));
+  // fence posts
+  for (let i = 0; i < 12; i++) cyl(0.05, 1.2, c.x - 7 + i * 1.27, 0, c.z + 4.9, 5);
+  // server racks out front = the destination
+  for (let i = 0; i < 3; i++) {
+    const x = P.server.x - 1.2 + i * 1.2;
+    box(1.0, 2.5, 1.0, x, 0, P.server.z + 0.2);
+    for (let s = 0; s < 8; s++) box(0.8, 0.08, 0.04, x, 0.2 + s * 0.28, P.server.z + 0.72);
+  }
+  tree(c.x + 8, c.z + 4, 1.1);
+}
+curGrp = 'dns'; OFFV.copy(SITE.dns); coreSite(new THREE.Vector3(0, 0, 0)); tree(-3.8, 2.5, 1); tree(3.6, 2.4, 0.9);
+OFFV.set(0, 0, 0);
+curGrp = 'sky';
+cloud(-12, 13, -8, 1.5); cloud(6, 15, -16, 1.8); cloud(-22, 14, 12, 1.2); cloud(26, 14, 6, 1.4); cloud(30, 15, -26, 1.6); cloud(-2, 16, 14, 1.1);
+// move the design positions to world positions
+P.laptop.add(SITE.home); P.router.add(SITE.home); P.isp.add(SITE.isp); P.core1.add(SITE.core1); P.core2.add(SITE.core2); P.server.add(SITE.dc); P.dns = new THREE.Vector3().add(SITE.dns);
