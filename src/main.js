@@ -398,3 +398,82 @@ const dnsT = [
   B('.com TLD server', 'Asks where example.com lives. It answers with example.com\'s own name servers.', 'refer to ns of example.com'),
   B('Authoritative server', 'Asks example.com\'s name server, which knows the answer for sure.', 'A 93.184.216.34  TTL 3600'),
   B('Cache and reply', 'Stores the answer for its TTL and sends a UDP reply to your laptop.', 'answer sent')];
+const core = (nm, out, m1, m2, tbl, tblR, back) => ({title: 'Inside a backbone router', sub: 'Line cards and a switching fabric move packets at hundreds of gigabits per second.', tabs: [
+  {name: 'Request going out', blocks: [
+    B('Ingress line card', 'Optical module converts light to bits. The frame is checked and the Ethernet header is removed.', 'frame accepted'),
+    B('Forwarding table (FIB)', 'The routing table is huge (about a million internet prefixes, learned with BGP). Hardware finds the longest matching prefix in nanoseconds.', 'next hop: ' + out, tbl),
+    B('Switching fabric', 'Moves the packet inside the router from the ingress line card to the egress line card.', 'to egress card'),
+    B('TTL and new Ethernet header', 'TTL goes down by one. A new link header is written for the next hop.', 'Ethernet ' + m1 + ' → ' + m2),
+    B('Egress line card', 'Bits become light again (for example 100G optics) and leave on the fiber.', 'light pulses in fiber')]},
+  {name: 'Reply coming back', blocks: [
+    B('Ingress line card', 'Receives the reply from the server side and strips its Ethernet header.', 'frame accepted'),
+    B('Forwarding table (FIB)', 'Destination 203.0.113.7 belongs to the ISP\'s address block. The best match points back towards the ISP.', 'next hop: ' + back, tblR),
+    B('Fabric, TTL, new header', 'Switched to the right line card, TTL down by one, new Ethernet header for the next hop.', 'rewritten'),
+    B('Egress line card', 'Light on the fiber, towards the ISP.', 'to ' + back)]}]});
+const INSIDE = {
+  laptop: {title: 'Inside your laptop', sub: 'Everything the laptop does for one web request: before, during and after.', tabs: [{name: 'Before sending', blocks: laptopPre}, {name: 'Sending the request', blocks: laptopOut}, {name: 'Receiving the reply', blocks: laptopIn}]},
+  router: {title: 'Inside your home router', sub: 'A small computer: it reads each packet, rewrites addresses and forwards it, both ways.', tabs: [{name: 'Request going out', blocks: routerOut}, {name: 'Reply coming back', blocks: routerIn}, {name: 'Other jobs', blocks: routerOther}]},
+  isp: {title: 'Inside the ISP edge router', sub: 'A big router: no NAT, just fast forwarding to the right neighbour, in both directions.', tabs: [{name: 'Request going out', blocks: ispF}, {name: 'Reply coming back', blocks: ispR}]},
+  dns: {title: 'Inside the DNS resolver', sub: 'DNS is the internet phone book. This server looks names up for all customers of the ISP.', tabs: [{name: 'Answering a lookup', blocks: dnsT}]},
+  core1: core('core1', 'core2', 'core1 MAC', 'core2 MAC', ['93.184.0.0/16   AS15133   via core2  ← used', '0.0.0.0/0        via transit A'], ['203.0.113.0/24   AS64500   via ISP  ← used', '0.0.0.0/0        via transit A'], 'ISP'),
+  core2: core('core2', 'data centre', 'core2 MAC', 'server MAC', ['93.184.216.0/24   directly connected  ← used', '93.184.0.0/16     via core3'], ['203.0.113.0/24   AS64500   via core1  ← used', '0.0.0.0/0        via transit B'], 'core1'),
+  server: {title: 'Inside the web server', sub: 'The stack runs in reverse to receive, then forward again to send the reply.', tabs: [
+    {name: 'Handshakes', blocks: [
+      B('TCP listen queue', 'The server has a socket listening on port 443. A SYN arrives, the server answers SYN-ACK and keeps the half-open connection in a queue until the ACK arrives.', 'ESTABLISHED', ['LISTEN  0.0.0.0:443', 'SYN_RECV  203.0.113.7:40911']),
+      B('TLS handshake', 'Sends its certificate (signed by a trusted authority) and takes part in the key exchange. Both sides now hold the same session key.', 'encrypted session')]},
+    {name: 'Receiving the request', blocks: [
+      B('NIC and driver', 'Receives the frame, checks the CRC, removes the Ethernet header.', 'frame accepted'),
+      B('IP', 'Destination IP matches this server, so the packet goes up. Source IP is remembered for the reply.', 'dst 93.184.216.34 = me'),
+      B('TCP', 'Port 443 maps to a listening socket. Segments are put in order by sequence number and acknowledged back to the sender.', 'socket :443', ['LISTEN  0.0.0.0:443', 'ESTAB   93.184.216.34:443 ↔ 203.0.113.7:40911']),
+      B('TLS', 'Decrypts the request using the session key.', 'plain HTTP request (the message)'),
+      B('Web server (nginx)', 'Parses the request line and hands the message to the right app.', 'request → chat app', undefined, {bub: 1}),
+      B('Chat app and database', 'Stores the message and prepares a short response.', 'HTTP 200 OK')]},
+    {name: 'Sending the reply', blocks: [
+      B('Web server', 'Writes a short HTTP response: status line and headers.', 'HTTP/1.1 200 OK'),
+      B('TLS', 'Encrypts the response with the session key.', 'encrypted payload'),
+      B('TCP', 'Splits the data into segments, numbers them, and sends several at once. Waits for ACKs and resends what is lost.', 'TCP 443 → 40911'),
+      B('IP', 'Swaps source and destination: 93.184.216.34 → 203.0.113.7. Checks its routing table for the next hop.', 'IP 93.184.216.34 → 203.0.113.7', ['0.0.0.0/0   via core2']),
+      B('Ethernet and NIC', 'New frame to the next router (core2). Bits go out as light on the fiber.', 'Ethernet server MAC → core2 MAC')]}]}
+};
+
+const ov = document.createElement('div'); ov.id = 'inside'; ov.hidden = true;
+ov.innerHTML = '<div class="in-box" role="dialog" aria-modal="true"><button type="button" class="in-x" aria-label="Close">Close</button><div class="in-eyebrow">INSIDE VIEW</div><h2 id="in-t"></h2><p id="in-s"></p><div class="in-tabs" id="in-tabs"></div><div class="in-grid"><div class="dev" id="in-dev"><div class="pkt" id="in-pkt"></div><div id="in-blks"></div></div><div id="in-info"><div id="in-step"></div><h3 id="in-name"></h3><p id="in-d"></p><div id="in-out"></div><div class="in-pk"><div class="in-pkh">The packet at this point</div><div id="in-layers"></div><div id="in-bytes"></div></div><button type="button" class="in-anat" id="in-anat">Show every field</button></div></div><div class="in-ctl"><button type="button" id="in-prev">←</button><button type="button" id="in-pl">Pause</button><button type="button" id="in-next">→</button></div></div>';
+root.appendChild(ov);
+let inKey = null, inTab = 0, inI = 0, inPlay = true, inTimer = 0, resumeMain = false;
+const curBlocks = () => INSIDE[inKey].tabs[inTab].blocks;
+const LYN = {d: 'Payload', t: 'TLS', c: 'TCP', i: 'IP', e: 'Ethernet'};
+function inRender() {
+  const bl = curBlocks(), b = bl[inI], ly = lyOf(b);
+  $('in-step').textContent = `STEP ${inI + 1} OF ${bl.length}`; $('in-name').textContent = b.n; $('in-d').textContent = b.d;
+  $('in-out').textContent = b.out;
+  [...$('in-blks').children].forEach((el, k) => { el.classList.toggle('on', k === inI); el.classList.toggle('done', k < inI); });
+  const act = $('in-blks').children[inI];
+  if (act) { const pk = $('in-pkt'); pk.style.top = (act.offsetTop + act.offsetHeight / 2 - pk.offsetHeight / 2) + 'px'; }
+  // packet layers drawn inside the moving packet and in the side panel
+  const lay = ['d', 't', 'c', 'i', 'e'].filter(x => ly.includes(x));
+  $('in-pkt').innerHTML = lay.map(x => `<i class="s-${x}"></i>`).reverse().join('') || '<i class="s-none"></i>';
+  $('in-layers').innerHTML = lay.length ? [...lay].reverse().map(x => `<div class="lr s-${x}"><b>${LYN[x]}</b><span>${{d: (b.pl ? b.pl : MSG_BYTES.length + ' B'), t: 'encrypted', c: '20 B', i: '20 B', e: '14 B + 4 B'}[x]}</span></div>`).join('') : '<div class="lr s-none"><b>No packet yet</b><span>' + (b.pl === 'name only' ? 'just a name' : '') + '</span></div>';
+  $('in-bytes').innerHTML = b.bub ? `<div class="cbwrap">${BUB(b.bub > 1)}</div>` : ly.includes('d') && !b.pl ? `<div class="mb">${MSG_BYTES.map((v, i) => `<span><u>${MSG[i] === ' ' ? '␣' : MSG[i]}</u>${v.toString(16).padStart(2, '0')}</span>`).join('')}</div>` : '';
+}
+function inTabs() {
+  const v = INSIDE[inKey];
+  $('in-tabs').innerHTML = v.tabs.map((t, k) => `<button type="button" data-t="${k}" class="${k === inTab ? 'on' : ''}">${t.name}</button>`).join('');
+  [...$('in-tabs').children].forEach(btn => btn.onclick = () => { inTab = +btn.dataset.t; inI = 0; inTabs(); });
+  $('in-blks').innerHTML = curBlocks().map((b, k) => `<div class="blk" data-k="${k}" tabindex="0"><div class="bh"><i>${k + 1}</i><b>${b.n}</b></div>${b.table ? `<div class="tb">${b.table.map(r => `<div class="${r.includes('←') ? 'used' : ''}">${r.replace('←', '◀')}</div>`).join('')}</div>` : ''}</div>`).join('');
+  [...$('in-blks').children].forEach(el => { el.onclick = () => { inI = +el.dataset.k; inPlay = false; $('in-pl').textContent = 'Play'; inRender(); }; });
+  requestAnimationFrame(inRender);
+}
+function openInside(key, tab = 0) {
+  if (!INSIDE[key]) return; inKey = key; inTab = tab; inI = 0; inPlay = true; $('in-pl').textContent = 'Pause';
+  if (ov.hidden) { resumeMain = playing; playing = false; $('play').textContent = 'Play'; }
+  const v = INSIDE[key]; $('in-t').textContent = v.title; $('in-s').textContent = v.sub;
+  ov.hidden = false; inTabs(); clearInterval(inTimer);
+  inTimer = setInterval(() => { if (inPlay) { inI = (inI + 1) % curBlocks().length; inRender(); } }, 3400);
+}
+function closeInside() { ov.hidden = true; clearInterval(inTimer); if (resumeMain) { playing = true; $('play').textContent = 'Pause'; } }
+ov.querySelector('.in-x').onclick = closeInside;
+ov.addEventListener('click', e => { if (e.target === ov) closeInside(); });
+$('in-prev').onclick = () => { const n = curBlocks().length; inI = (inI + n - 1) % n; inPlay = false; $('in-pl').textContent = 'Play'; inRender(); };
+$('in-next').onclick = () => { const n = curBlocks().length; inI = (inI + 1) % n; inPlay = false; $('in-pl').textContent = 'Play'; inRender(); };
+$('in-pl').onclick = () => { inPlay = !inPlay; $('in-pl').textContent = inPlay ? 'Pause' : 'Play'; };
+addEventListener('keydown', e => { if (!ov.hidden && e.key === 'Escape') closeInside(); });
