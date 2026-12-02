@@ -252,6 +252,7 @@ const fHome = mid(P.laptop, P.router), fServer = mid(P.server, DC);
 const focus = stages.map(st => { const bb = new THREE.Box3().setFromPoints(st.pts); const c = bb.getCenter(new THREE.Vector3()); c.y = 0; return c; });
 const zooms = stages.map(st => { const bb = new THREE.Box3().setFromPoints(st.pts); const sz = bb.getSize(new THREE.Vector3()); return Math.max(8, 0.62 * Math.hypot(sz.x, sz.z) * 0.9 + 6); });
 let tgtGoal = focus[0].clone(), zoomGoal = zooms[0];
+const MZOOM = 10.5;
 const $ = id => document.getElementById(id);
 function render(i) {
   const s = stages[i];
@@ -297,6 +298,7 @@ function frame() {
   let dist = L * ee, k0 = 0; while (k0 < st.pts.length - 2 && dist > st.len[k0 + 1]) k0++;
   if (st.pts.length > 1) { const seg = st.len[k0 + 1] - st.len[k0]; packet.position.copy(st.pts[k0]).lerp(st.pts[k0 + 1], seg ? (dist - st.len[k0]) / seg : 0); } else packet.position.copy(st.pts[0]);
   packet.position.y = HOVER + Math.sin(t * 2.2) * 0.12;
+  if (MOBILE && zooms[cur] > MZOOM) { tgtGoal.set(packet.position.x, 0, packet.position.z); zoomGoal = MZOOM; } // wide steps on phones: zoom in and follow the packet
   pulse = Math.max(0, pulse - dt * 1.6); const sc = 1 + Math.sin(pulse * Math.PI) * 0.18; packet.scale.setScalar(sc * (MOBILE ? 1.9 : 1.35));
   packet.rotation.y = Math.sin(t * 0.7) * 0.15;
   // camera follow: auto only while the user is not steering; resumes after 4s idle
@@ -306,7 +308,7 @@ function frame() {
     tmp.copy(tgtGoal).sub(controls.target).multiplyScalar(k); controls.target.add(tmp); camera.position.add(tmp);
     zoomSize += (zoomGoal - zoomSize) * k;
   }
-  const asp = W() / H(); const zs = zoomSize * Math.max(1, (MOBILE ? 1.3 : 1.5) / asp), yo = MOBILE ? zs * 0.1 : 0; camera.left = -zs * asp; camera.right = zs * asp; camera.top = zs + yo; camera.bottom = -zs + yo; camera.updateProjectionMatrix();
+  const asp = W() / H(); const zs = zoomSize * Math.max(1, (MOBILE ? 1.3 : 1.5) / asp), yo = MOBILE ? zs * 0.2 : 0; camera.left = -zs * asp; camera.right = zs * asp; camera.top = zs + yo; camera.bottom = -zs + yo; camera.updateProjectionMatrix();
   controls.update();
   const cw = W(), ch = H(), sr = stage.getBoundingClientRect();
   labelEls.forEach(l => { tmp.copy(l.p); tmp.y = l.h; tmp.project(camera); const px = (tmp.x * 0.5 + 0.5) * cw, py = (-tmp.y * 0.5 + 0.5) * ch; l.e.style.left = (px + sr.left) + 'px'; l.e.style.top = (py + sr.top) + 'px'; l.e.classList.toggle('off', px < -50 || px > cw + 50 || py < 30 || py > ch - 4); });
