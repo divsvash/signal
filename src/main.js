@@ -66,3 +66,42 @@ function windows(bx, by, bz, w, h, d, cols, rows, ww = 0.45, wh = 0.6) {
 function antenna(x, y, z, h = 1.6) { cyl(0.05, h, x, y, z, 6); box(0.7, 0.04, 0.04, x, y + h * 0.85, z); box(0.5, 0.04, 0.04, x, y + h * 0.65, z); }
 function dish(x, y, z) { cyl(0.05, 0.5, x, y, z, 6); const g = new THREE.SphereGeometry(0.45, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2.4); g.translate(x, y + 0.7, z); add(g, 50); }
 
+// positions of the six stops
+const P = {
+  laptop: new THREE.Vector3(-13.5, 0, 6.5), router: new THREE.Vector3(-9, 0, 6.5),
+  isp: new THREE.Vector3(-2, 0, 5), core1: new THREE.Vector3(5, 0, 1.5),
+  core2: new THREE.Vector3(10.5, 0, -4.5), server: new THREE.Vector3(17, 0, -9.5)
+};
+
+// --- home ---
+OFFV.copy(SITE.home);
+slab(11, 9, -11.5, 4.5);
+const HZ = -1.2;
+box(6, 3.2, 4.2, -11, 0, 2.2 + HZ); prism(6.3, 1.8, 4.5, -11, 3.2, 2.2 + HZ);
+box(0.5, 1.4, 0.06, -9.2, 0, 4.33 + HZ); // door
+windows(-11, 0.9, 2.2 + HZ, 6, 2, 4.2, 3, 1, 0.8, 0.9);
+cyl(0.1, 1.4, -12.5, 5.0, 2.2 + HZ, 6);
+antenna(-9.6, 4.2, 1.2 + HZ, 1.4);
+// desk + laptop
+box(2.6, 0.12, 1.5, P.laptop.x, 0.8, P.laptop.z); [[-1.1, -0.6], [1.1, -0.6], [-1.1, 0.6], [1.1, 0.6]].forEach(([a, b]) => box(0.1, 0.8, 0.1, P.laptop.x + a, 0, P.laptop.z + b));
+box(1.5, 0.08, 1.0, P.laptop.x, 0.92, P.laptop.z + 0.1);
+{ const g = new THREE.BoxGeometry(1.5, 0.95, 0.06); g.rotateX(-0.3); g.translate(P.laptop.x, 1.45, P.laptop.z - 0.38); add(g); }
+// router on small table
+box(1.5, 0.1, 1.2, P.router.x, 0.7, P.router.z); [[-0.6, -0.45], [0.6, -0.45], [-0.6, 0.45], [0.6, 0.45]].forEach(([a, b]) => box(0.08, 0.7, 0.08, P.router.x + a, 0, P.router.z + b));
+box(1.1, 0.22, 0.75, P.router.x, 0.8, P.router.z);
+[-0.35, 0.35].forEach(a => { cyl(0.035, 0.9, P.router.x + a, 1.02, P.router.z - 0.28, 6); });
+for (let i = 0; i < 4; i++) box(0.07, 0.04, 0.03, P.router.x - 0.3 + i * 0.2, 0.86, P.router.z + 0.39);
+tree(-16.5, 2, 1.1); tree(-15.5, 8.5, 0.9); tree(-6.8, 1.2, 1);
+
+// --- ISP exchange ---
+curGrp = 'isp';
+OFFV.copy(SITE.isp);
+slab(8, 7, -2, 4.5);
+box(5, 4.2, 4.2, -2, 0, 3.6);
+box(5.3, 0.25, 4.5, -2, 4.2, 3.6);
+windows(-2, 0.9, 3.6, 5, 3, 4.2, 4, 2, 0.55, 0.7);
+box(1.0, 0.5, 1.0, -3.3, 4.45, 3.2); box(1.0, 0.5, 1.0, -1.2, 4.45, 3.2); cyl(0.4, 0.15, -3.3, 4.95, 3.2, 20); cyl(0.4, 0.15, -1.2, 4.95, 3.2, 20);
+antenna(-0.2, 4.45, 4.6, 2.4); dish(-3.8, 4.45, 4.7);
+box(1.2, 1.8, 0.08, -2, 0, 5.74);
+tree(1.6, 7, 0.9); tree(-5.4, 7.5, 0.8);
+
