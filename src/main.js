@@ -190,3 +190,30 @@ run(c2out, new THREE.Vector3(P.server.x, 0, P.server.z + 1.2), [[c2out.x + 2, c2
 
 const dnsIn = new THREE.Vector3(P.dns.x - 1.3, 0, P.dns.z + 2.4);
 run(ispOut, dnsIn, [[ispOut.x, dnsIn.z]], 'dns');
+/* ---------- visited tracking (buildings are always fully visible; this only gates labels/highlights) ---------- */
+const SITE_OF = {laptop: 'home', router: 'home', isp: 'isp', core1: 'core1', core2: 'core2', server: 'dc', dns: 'dns'};
+const revState = {home: 2, sky: 2}; // 0 not visited yet, 2 visited
+for (const k in G) if (!(k in revState)) revState[k] = 0;
+function revealSite(s) { revState[s] = 2; }
+
+/* ---------- packet ---------- */
+const packet = new THREE.Group(); scene.add(packet);
+const layerDefs = [['payload', 1.9, 0.34], ['tcp', 1.9, 0.26], ['ip', 1.9, 0.26], ['eth', 1.9, 0.26]];
+const layers = {}; let yy = 0;
+layerDefs.forEach(([k, w, h]) => {
+  const g = new THREE.BoxGeometry(w, h, 1.3); g.translate(0, yy + h / 2, 0); yy += h + 0.03;
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: WHITE, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1}));
+  const lg = new LineSegmentsGeometry(); lg.fromEdgesGeometry(new THREE.EdgesGeometry(g)); const l = new LineSegments2(lg, packetMat);
+  const gr = new THREE.Group(); gr.add(m, l); gr.userData.h = h; gr.userData.y = yy - h / 2; packet.add(gr); layers[k] = gr;
+});
+{ const g = new LineSegmentsGeometry(); g.setPositions([0, -2.6, 0, 0, -0.05, 0]); packet.add(new LineSegments2(g, lineMat(1.2))); } // stalk to ground
+const HOVER = 3.6;
+const NODE = {
+  laptop: new THREE.Vector3(P.laptop.x, 0, P.laptop.z + 0.1), router: new THREE.Vector3(P.router.x, 0, P.router.z),
+  isp: new THREE.Vector3(P.isp.x, 0, P.isp.z + 1.2), core1: new THREE.Vector3(P.core1.x, 0, P.core1.z + 1.8),
+  core2: new THREE.Vector3(P.core2.x, 0, P.core2.z + 1.8), server: new THREE.Vector3(P.server.x, 0, P.server.z + 0.6),
+  dns: new THREE.Vector3(P.dns.x, 0, P.dns.z + 1.8)
+};
+const OUT = ['laptop', 'router', 'isp', 'core1', 'core2', 'server'], BACK = [...OUT].reverse();
+const ROUNDTRIP = [...OUT, ...BACK.slice(1)];
+const HR = (...rows) => rows;
