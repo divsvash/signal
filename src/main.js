@@ -319,3 +319,82 @@ function frame() {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+/* ---------- inside views ---------- */
+
+
+const MSG = 'hi this is how a packet travels';
+const MSG_BYTES = [...new TextEncoder().encode(MSG)];
+const BUB = read => `<div class="chatb${read ? ' read' : ''}"><span class="cb-t">${MSG}</span><span class="cb-m">19:36&nbsp;<i>✓✓</i></span></div>`;
+function lyOf(b) {
+  const n = b.n;
+  if (b.ly) return b.ly;
+  if (/^(NIC driver|NIC and driver)$/.test(n)) return 'dtci';
+  if (/port|line card|NIC hardware|Ethernet|Egress|ARP and new|WAN|Wi-Fi/i.test(n)) return 'dtcie';
+  if (/^TLS handshake|TLS and socket|^TLS$/.test(n)) return 'dt';
+  if (/TCP|listen/i.test(n)) return 'dtc';
+  if (/IP|Routing|NAT|Firewall|Forwarding|TTL|Fabric|ARP cache/i.test(n)) return 'dtci';
+  return 'd';
+}
+const B = (n, d, out, table, o) => Object.assign({n, d, out, table}, o || {});
+const laptopOut = [
+  B('Chat app (application)', 'Takes your text and wraps it in an HTTPS request. DNS already told it that example.com is 93.184.216.34.', 'HTTPS request with your message', undefined, {bub: 1}),
+  B('TLS and socket', 'Encrypts the request with the session key. A socket pairs your app with a local port (51724) and the server port (443).', 'encrypted payload'),
+  B('TCP (OS kernel)', 'Splits data into segments that fit the MTU (about 1460 bytes each). Adds ports, a sequence number and a checksum. Keeps a copy until it is acknowledged.', 'TCP 51724 → 443, seq 1'),
+  B('IP (OS kernel)', 'Adds source and destination IP. Checks the routing table: the server is not on my network, so send it to the default gateway.', 'IP 192.168.1.8 → 93.184.216.34', ['192.168.1.0/24   direct, wlan0', '0.0.0.0/0        via 192.168.1.1  ← used']),
+  B('ARP cache', 'Needs the MAC address of the gateway 192.168.1.1. Reads it from the ARP cache, or asks the LAN: who has 192.168.1.1?', 'gateway MAC found', ['192.168.1.1  →  b8:27:eb:4c:91:0a']),
+  B('NIC driver (Ethernet)', 'Wraps the packet in a frame: destination MAC (router), source MAC (laptop), then a CRC check value at the end.', 'Ethernet laptop MAC → router MAC'),
+  B('NIC hardware (PHY)', 'Turns the frame bits into electrical signals on a cable, or radio waves on Wi-Fi (modulation, channel coding, antenna). This is where it leaves the laptop.', 'bits on the wire / air')];
+const laptopPre = [
+  B('App DNS cache', 'The app wants to reach example.com. It checks its own DNS cache first, then asks the OS.', 'miss', undefined, {ly: '', pl: 'name only'}),
+  B('OS: hosts file and DNS cache', 'The OS reads /etc/hosts and its resolver cache. Nothing there for example.com.', 'miss, ask the resolver', ['/etc/hosts   127.0.0.1 localhost', 'resolver     203.0.113.53 (from DHCP)'], {ly: '', pl: 'name only'}),
+  B('ARP request', 'To reach the resolver the laptop must go through the router. It broadcasts: who has 192.168.1.1? The router replies with its MAC.', 'router MAC cached', undefined, {ly: 'e', pl: 'ARP'}),
+  B('DNS query (UDP 53)', 'Sends a tiny UDP packet to the resolver asking for the A record of example.com. Source port 49211 is random.', 'A? example.com', undefined, {ly: 'dtcie', pl: 'DNS query'}),
+  B('DNS answer', 'The answer arrives: example.com is 93.184.216.34, valid for 3600 seconds. The OS and the app cache it.', '93.184.216.34', undefined, {ly: 'dtcie', pl: 'DNS answer'}),
+  B('TCP handshake', 'SYN goes out with a random starting sequence number. SYN-ACK returns, then the laptop sends ACK. The connection is open.', 'ESTABLISHED', undefined, {ly: 'cie', pl: 'SYN / ACK'}),
+  B('TLS handshake', 'ClientHello lists supported ciphers. The server sends its certificate. The app checks it against trusted authorities, then both derive the same session key.', 'encrypted session', undefined, {ly: 'dtcie', pl: 'TLS hello'})];
+const laptopIn = [
+  B('NIC hardware', 'Radio waves or electrical signals are turned back into bits.', 'bits received'),
+  B('NIC driver', 'Checks the CRC. The destination MAC is mine, so keep it. Removes the Ethernet header.', 'frame accepted'),
+  B('IP', 'Destination IP is 192.168.1.8, which is me. Verifies the header checksum and passes the rest up.', 'dst = me'),
+  B('TCP', 'Matches the ports to the open socket (51724 ↔ 443). Puts segments in order by sequence number, sends ACKs back, and asks again for any that are missing.', 'bytes in order'),
+  B('TLS', 'Decrypts the data with the session key and checks it was not changed.', 'plain HTTP response (200 OK)'),
+  B('Chat app', 'Reads the status: 200 OK. Marks your message as delivered and shows the tick.', 'delivered ✓✓', undefined, {bub: 2})];
+const routerOut = [
+  B('LAN port', 'Receives the frame, checks the CRC, and removes the Ethernet header. The destination MAC was this router, so it accepts it.', 'frame accepted'),
+  B('IP header check', 'Reads the destination IP. Lowers TTL from 64 to 63 and recomputes the header checksum.', 'TTL 64 → 63'),
+  B('Routing table', 'Longest prefix match on 93.184.216.34. Nothing specific matches, so the default route to the ISP wins.', 'next hop: ISP gateway', ['192.168.1.0/24   LAN', '0.0.0.0/0        via ISP gateway  ← used']),
+  B('NAT table', 'Replaces your private source IP and port with the home public IP and a free port, and remembers the swap for the reply.', 'IP src 203.0.113.7, TCP src 40911', ['192.168.1.8:51724  ↔  203.0.113.7:40911  tcp  → 93.184.216.34:443']),
+  B('Firewall', 'Outbound connections are allowed. Replies come back in only if they match a NAT entry like the one above.', 'allowed'),
+  B('ARP and new Ethernet header', 'Builds a fresh frame for the next link: router WAN MAC to the ISP gateway MAC.', 'Ethernet router MAC → ISP MAC'),
+  B('WAN port', 'Sends the frame to the ISP over fiber or DSL.', 'bits to the ISP')];
+const routerIn = [
+  B('WAN port', 'Receives the reply frame from the ISP, checks the CRC and removes the Ethernet header.', 'frame accepted'),
+  B('Firewall (state)', 'Unrequested traffic from outside is dropped. This packet belongs to a connection we started, so it is allowed.', 'allowed'),
+  B('NAT table (reverse)', 'Looks up destination port 40911 and finds the laptop. Rewrites destination to 192.168.1.8:51724.', 'IP dst 192.168.1.8, TCP dst 51724', ['203.0.113.7:40911  →  192.168.1.8:51724']),
+  B('Routing table', '192.168.1.8 is on the LAN, so it is delivered directly.', 'out via LAN', ['192.168.1.0/24   LAN  ← used']),
+  B('ARP and new Ethernet header', 'Looks up the laptop MAC in the ARP table. Builds a frame: router MAC to laptop MAC. TTL goes down by one.', 'Ethernet router MAC → laptop MAC'),
+  B('LAN port / Wi-Fi radio', 'Sends the frame to the laptop by cable or Wi-Fi.', 'to the laptop')];
+const routerOther = [
+  B('DHCP server', 'Gives each new device an IP address, gateway and DNS server for a lease time. Your laptop got 192.168.1.8 this way.', 'IP lease', ['192.168.1.8   lease 24h   laptop', '192.168.1.9   lease 24h   phone']),
+  B('Wi-Fi access point', 'Radios, encryption (WPA2/3) and association with each device.', 'wireless LAN'),
+  B('Switch', 'Learns which MAC lives on which port, and forwards frames only there.', 'MAC table', ['b8:27:eb:4c:91:0a  port 1', 'a4:83:e7:12:3c:5f  port 3']),
+  B('Firewall and NAT', 'Blocks unsolicited inbound connections. Keeps the NAT table so many devices share one public IP.', 'one public IP')];
+const ispF = [
+  B('Ingress port', 'Receives the frame from your home link, checks the CRC and removes the Ethernet header.', 'frame accepted'),
+  B('Forwarding table (FIB)', 'Looks up the destination IP with longest prefix match. The most specific route wins, learned from BGP and OSPF.', 'next hop: core1', ['0.0.0.0/0           via core1', '93.184.216.0/24     via core1  ← used', '203.0.113.0/24      customer link']),
+  B('TTL and checksum', 'TTL 63 → 62 and the checksum is updated. A packet that reaches TTL 0 is dropped.', 'TTL 63 → 62'),
+  B('Queue (QoS)', 'If the outgoing link is busy the packet waits in a queue. Voice and video can be given priority.', 'queued, then sent'),
+  B('New Ethernet header', 'Writes a new link header for the next hop: this router MAC to core1 MAC.', 'Ethernet ISP MAC → core1 MAC'),
+  B('Egress port', 'Sends the frame out over fiber towards the backbone.', 'light pulses in fiber')];
+const ispR = [
+  B('Ingress port', 'Receives the reply from core1, checks the CRC, removes the Ethernet header.', 'frame accepted'),
+  B('Forwarding table (FIB)', 'Destination 203.0.113.7 is a customer address. The best match is the link to your home.', 'next hop: customer link', ['203.0.113.0/24      customer link  ← used', '0.0.0.0/0           via core1']),
+  B('TTL, queue, new header', 'TTL goes down by one, the packet waits its turn in the queue, and a new Ethernet header addresses your home router.', 'Ethernet ISP MAC → router MAC'),
+  B('Egress port', 'Sends it down the fiber or cable to your home.', 'to your home')];
+const dnsT = [
+  B('Receive the query', 'The UDP packet on port 53 reaches the resolver software.', 'A? example.com'),
+  B('Cache lookup', 'If another customer asked recently, the answer is in cache and returns at once (the usual case).', 'hit: 93.184.216.34', ['example.com  A  93.184.216.34  TTL 3412 left']),
+  B('If not cached: root server', 'Asks a root server who handles .com. It answers with the .com servers.', 'refer to .com'),
+  B('.com TLD server', 'Asks where example.com lives. It answers with example.com\'s own name servers.', 'refer to ns of example.com'),
+  B('Authoritative server', 'Asks example.com\'s name server, which knows the answer for sure.', 'A 93.184.216.34  TTL 3600'),
+  B('Cache and reply', 'Stores the answer for its TTL and sends a UDP reply to your laptop.', 'answer sent')];
