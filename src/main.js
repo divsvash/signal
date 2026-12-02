@@ -163,3 +163,30 @@ for (const k in GRP) {
 }
 
 // cables on the ground
+const route = ['laptop', 'router', 'isp', 'core1', 'core2', 'server'];
+const wp = route.map(k => P[k].clone());
+const cableOffset = {laptop: [0, 0], router: [0, 0.9], isp: [0, 1.6], core1: [0, 2.6], core2: [0, 2.6], server: [0, 1.3]};
+const cablePts = [
+  [P.laptop.x + 0.8, 0.95, P.laptop.z + 0.8], [P.laptop.x + 2, 0.06, P.laptop.z + 1.6], [P.router.x - 1.4, 0.06, P.router.z + 1.6], [P.router.x, 0.7, P.router.z + 0.4],
+];
+function cable(pts, grp) {
+  const seg = []; for (let i = 0; i < pts.length - 1; i++) seg.push(...pts[i], ...pts[i + 1]);
+  const g = new LineSegmentsGeometry(); g.setPositions(seg);
+  const m = lineMat(3); m.transparent = true;
+  const l = new LineSegments2(g, m);
+  if (grp && G[grp]) { G[grp].add(l); G[grp].userData.mats.push(m); } else scene.add(l);
+}
+cable(cablePts, 'home');
+const run = (a, b, mid, grp) => { const p = [[a.x, 0.06, a.z], ...mid.map(([x, z]) => [x, 0.06, z]), [b.x, 0.06, b.z]]; cable(p, grp); return p; };
+const ispOut = new THREE.Vector3(P.isp.x + 1.5, 0, P.isp.z + 2.3);
+run(new THREE.Vector3(P.router.x + 1, 0, P.router.z + 1), ispOut, [[P.router.x + 3, P.router.z + 1.4], [P.router.x + 3, ispOut.z]], 'isp');
+const c1in = new THREE.Vector3(P.core1.x - 1.3, 0, P.core1.z + 2.4);
+run(ispOut, c1in, [[ispOut.x + 2, ispOut.z], [ispOut.x + 2, c1in.z]], 'core1');
+const c1out = new THREE.Vector3(P.core1.x + 1.3, 0, P.core1.z + 2.4);
+const c2in = new THREE.Vector3(P.core2.x - 1.3, 0, P.core2.z + 2.4);
+run(c1out, c2in, [[c1out.x + 1.5, c1out.z], [c1out.x + 1.5, c2in.z - 0.5], [c2in.x, c2in.z - 0.5]].slice(0, 2).concat([[c1out.x + 1.5, c2in.z]]), 'core2');
+const c2out = new THREE.Vector3(P.core2.x + 1.3, 0, P.core2.z + 2.4);
+run(c2out, new THREE.Vector3(P.server.x, 0, P.server.z + 1.2), [[c2out.x + 2, c2out.z], [c2out.x + 2, P.server.z + 1.2]], 'dc');
+
+const dnsIn = new THREE.Vector3(P.dns.x - 1.3, 0, P.dns.z + 2.4);
+run(ispOut, dnsIn, [[ispOut.x, dnsIn.z]], 'dns');
