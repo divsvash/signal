@@ -149,3 +149,17 @@ curGrp = 'sky';
 cloud(-12, 13, -8, 1.5); cloud(6, 15, -16, 1.8); cloud(-22, 14, 12, 1.2); cloud(26, 14, 6, 1.4); cloud(30, 15, -26, 1.6); cloud(-2, 16, 14, 1.1);
 // move the design positions to world positions
 P.laptop.add(SITE.home); P.router.add(SITE.home); P.isp.add(SITE.isp); P.core1.add(SITE.core1); P.core2.add(SITE.core2); P.server.add(SITE.dc); P.dns = new THREE.Vector3().add(SITE.dns);
+const DC = new THREE.Vector3(19.5, 0, -12).add(SITE.dc);
+
+const G = {};
+for (const k in GRP) {
+  if (!GRP[k].f.length) continue;
+  const g = new THREE.Group();
+  const fm = new THREE.Mesh(mergeGeometries(GRP[k].f), new THREE.MeshBasicMaterial({color: WHITE, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: true}));
+  const eg = new LineSegmentsGeometry(); eg.setPositions(GRP[k].e);
+  const em = lineMat(1.6); em.transparent = true;
+  g.add(fm, new LineSegments2(eg, em)); g.userData.mats = [fm.material, em];
+  scene.add(g); G[k] = g;
+}
+
+// cables on the ground
