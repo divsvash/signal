@@ -282,3 +282,40 @@ function go(i, manual) { cur = (i + stages.length) % stages.length; prog = 0; re
 $('prev').onclick = () => go(cur - 1, true); $('next').onclick = () => go(cur + 1, true);
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
 addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(cur + 1, true); if (e.key === 'ArrowLeft') go(cur - 1, true); if (e.key === ' ') $('play').click(); });
+function size() {
+  const w = W(), h = H(); renderer.setSize(w, h); lineMats.forEach(m => m.resolution.set(w, h));
+}
+addEventListener('resize', size); new ResizeObserver(size).observe(root); size();
+const clock = new THREE.Clock(); const tmp = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (playing) { prog += dt / (stages[cur].time || STAGE_TIME); if (prog >= 1) go(cur + 1); }
+  $('fill').style.width = ((cur + Math.min(prog, 1)) / stages.length * 100) + '%';
+  // packet: moves from previous stage position to this one in first 45% of the stage
+  const st = stages[cur], L = st.len[st.len.length - 1];
+  const mv = L > 0 ? Math.min(prog / (L > 20 ? 0.8 : 0.5), 1) : 1, ee = mv < 0.5 ? 2 * mv * mv : 1 - Math.pow(-2 * mv + 2, 2) / 2;
+  let dist = L * ee, k0 = 0; while (k0 < st.pts.length - 2 && dist > st.len[k0 + 1]) k0++;
+  if (st.pts.length > 1) { const seg = st.len[k0 + 1] - st.len[k0]; packet.position.copy(st.pts[k0]).lerp(st.pts[k0 + 1], seg ? (dist - st.len[k0]) / seg : 0); } else packet.position.copy(st.pts[0]);
+  packet.position.y = HOVER + Math.sin(t * 2.2) * 0.12;
+  pulse = Math.max(0, pulse - dt * 1.6); const sc = 1 + Math.sin(pulse * Math.PI) * 0.18; packet.scale.setScalar(sc * (MOBILE ? 1.9 : 1.35));
+  packet.rotation.y = Math.sin(t * 0.7) * 0.15;
+  // camera follow: auto only while the user is not steering; resumes after 4s idle
+  if (camHold && performance.now() > camIdleAt) camHold = false;
+  const k = 1 - Math.pow(0.0015, dt);
+  if (!camHold) {
+    tmp.copy(tgtGoal).sub(controls.target).multiplyScalar(k); controls.target.add(tmp); camera.position.add(tmp);
+    zoomSize += (zoomGoal - zoomSize) * k;
+  }
+  const asp = W() / H(); const zs = zoomSize * Math.max(1, 1.5 / asp); camera.left = -zs * asp; camera.right = zs * asp; camera.top = zs; camera.bottom = -zs; camera.updateProjectionMatrix();
+  controls.update();
+  const cw = W(), ch = H(), sr = stage.getBoundingClientRect();
+  labelEls.forEach(l => { tmp.copy(l.p); tmp.y = l.h; tmp.project(camera); const px = (tmp.x * 0.5 + 0.5) * cw, py = (-tmp.y * 0.5 + 0.5) * ch; l.e.style.left = (px + sr.left) + 'px'; l.e.style.top = (py + sr.top) + 'px'; l.e.classList.toggle('off', px < -50 || px > cw + 50 || py < 30 || py > ch - 4); });
+  if (MOBILE) { // hide labels that collide; the current step's destination wins
+    const kept = [];
+    labelEls.filter(l => l.e.style.visibility === 'visible' && !l.e.classList.contains('off'))
+      .sort((a, b) => (+b.e.dataset.prio || 0) - (+a.e.dataset.prio || 0))
+      .forEach(l => { const r = l.e.getBoundingClientRect(); const hit = kept.some(q => !(r.right < q.left || r.left > q.right || r.bottom < q.top || r.top > q.bottom)); l.e.classList.toggle('off', hit); if (!hit) kept.push(r); });
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
