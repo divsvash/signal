@@ -477,3 +477,64 @@ $('in-prev').onclick = () => { const n = curBlocks().length; inI = (inI + n - 1)
 $('in-next').onclick = () => { const n = curBlocks().length; inI = (inI + 1) % n; inPlay = false; $('in-pl').textContent = 'Play'; inRender(); };
 $('in-pl').onclick = () => { inPlay = !inPlay; $('in-pl').textContent = inPlay ? 'Pause' : 'Play'; };
 addEventListener('keydown', e => { if (!ov.hidden && e.key === 'Escape') closeInside(); });
+/* ---------- real packet bytes ---------- */
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const LIP = `192.168.${rnd(0, 254)}.${rnd(2, 254)}`, GW = LIP.split('.').slice(0, 3).join('.') + '.1';
+const SP = rnd(49152, 65000), NATP = rnd(20000, 60000), SEQ = rnd(1e8, 4e9), ACKN = rnd(1e8, 4e9), IPID = rnd(1000, 60000);
+const PUB = '203.0.113.7', SRV = '93.184.216.34';
+const ipB = s => s.split('.').map(Number), macB = s => s.split(':').map(x => parseInt(x, 16));
+const u16 = n => [(n >> 8) & 255, n & 255], u32 = n => [Math.floor(n / 16777216) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255];
+const hx = a => a.map(b => b.toString(16).padStart(2, '0')).join(' ');
+function csum(bytes) { let s = 0; for (let i = 0; i < bytes.length; i += 2) s += (bytes[i] << 8) + (bytes[i + 1] || 0); while (s >> 16) s = (s & 0xffff) + (s >> 16); return (~s) & 0xffff; }
+function crc32(bytes) { let c, crc = 0xffffffff; for (const b of bytes) { c = (crc ^ b) & 255; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; crc = (crc >>> 8) ^ c; } return (crc ^ 0xffffffff) >>> 0; }
+const MACS = {laptop: 'a4:83:e7:12:3c:5f', rlan: 'b8:27:eb:4c:91:0a', rwan: 'b8:27:eb:4c:91:0b', isp: '00:1b:21:aa:07:10', c1: '00:25:90:c1:04:22', c2: '00:25:90:c2:77:3e', srv: '3c:ec:ef:90:5d:81'};
+const HOPS = [
+  {name: 'At your laptop', dst: 'rlan', src: 'laptop', ip: LIP, port: SP, ttl: 64},
+  {name: 'After home router', dst: 'isp', src: 'rwan', ip: PUB, port: NATP, ttl: 63},
+  {name: 'After ISP', dst: 'c1', src: 'isp', ip: PUB, port: NATP, ttl: 62},
+  {name: 'After core1', dst: 'c2', src: 'c1', ip: PUB, port: NATP, ttl: 61},
+  {name: 'After core2', dst: 'srv', src: 'c2', ip: PUB, port: NATP, ttl: 60}];
+function buildPacket(h) {
+  const hop = HOPS[h], data = MSG_BYTES.slice();
+  const tcp = [...u16(hop.port), ...u16(443), ...u32(SEQ), ...u32(ACKN), 0x50, 0x18, ...u16(64240), 0, 0, 0, 0];
+  const tl = tcp.length + data.length;
+  const pseudo = [...ipB(hop.ip), ...ipB(SRV), 0, 6, ...u16(tl)];
+  const tc = csum([...pseudo, ...tcp, ...data]); tcp[16] = tc >> 8; tcp[17] = tc & 255;
+  const ip = [0x45, 0, ...u16(20 + tl), ...u16(IPID), 0x40, 0, hop.ttl, 6, 0, 0, ...ipB(hop.ip), ...ipB(SRV)];
+  const ic = csum(ip); ip[10] = ic >> 8; ip[11] = ic & 255;
+  const eth = [...macB(MACS[hop.dst]), ...macB(MACS[hop.src]), 0x08, 0x00];
+  const fcs = u32(crc32([...eth, ...ip, ...tcp, ...data]));
+  const F = (k, v, off, len) => ({k, v, off, len});
+  return {
+    eth: {name: 'Ethernet header', note: 'Link layer: next device on this link', bytes: eth, fields: [F('Destination MAC', MACS[hop.dst], 0, 6), F('Source MAC', MACS[hop.src], 6, 6), F('EtherType', '0x0800 (IPv4)', 12, 2)]},
+    ip: {name: 'IP header', note: 'Network layer: end to end addresses', bytes: ip, fields: [F('Version and header length', '4, 5 words (20 B)', 0, 1), F('DSCP / ECN', '0', 1, 1), F('Total length', String(20 + tl) + ' B', 2, 2), F('Identification', String(IPID), 4, 2), F('Flags and fragment offset', "Don't Fragment", 6, 2), F('TTL', String(hop.ttl), 8, 1), F('Protocol', '6 (TCP)', 9, 1), F('Header checksum', '0x' + ic.toString(16).padStart(4, '0'), 10, 2), F('Source IP', hop.ip, 12, 4), F('Destination IP', SRV, 16, 4)]},
+    tcp: {name: 'TCP header', note: 'Transport layer: ports, order, reliability', bytes: tcp, fields: [F('Source port', String(hop.port), 0, 2), F('Destination port', '443 (HTTPS)', 2, 2), F('Sequence number', String(SEQ), 4, 4), F('Acknowledgment number', String(ACKN), 8, 4), F('Data offset', '5 words (20 B)', 12, 1), F('Flags', 'PSH, ACK', 13, 1), F('Window size', '64240', 14, 2), F('Checksum', '0x' + tc.toString(16).padStart(4, '0'), 16, 2), F('Urgent pointer', '0', 18, 2)]},
+    data: {name: 'Payload (your message)', note: 'Application layer: the text as UTF-8 bytes', bytes: data, fields: [F('Text', '"' + MSG + '"', 0, data.length)]},
+    fcs: {name: 'Frame check sequence', note: 'CRC32 over the whole frame, so the receiver detects corruption', bytes: fcs, fields: [F('CRC32', '0x' + fcs.map(b => b.toString(16).padStart(2, '0')).join(''), 0, 4)]}
+  };
+}
+const anat = document.createElement('div'); anat.id = 'anat'; anat.hidden = true;
+anat.innerHTML = '<div class="in-box" role="dialog" aria-modal="true"><button type="button" class="in-x" id="an-x">Close</button><div class="in-eyebrow">PACKET ANATOMY</div><h2>Your message, byte by byte</h2><p id="an-sub"></p><div class="in-tabs" id="an-steps"></div><div class="in-tabs" id="an-hops"></div><div id="an-hex"></div><div id="an-cards"></div><div class="in-ctl"><button type="button" id="an-prev">←</button><button type="button" id="an-pl">Pause</button><button type="button" id="an-next">→</button></div></div>';
+root.appendChild(anat);
+const AN_STEPS = ['1 Text', '2 Bytes', '3 Add TCP', '4 Add IP', '5 Add Ethernet'], AN_SUB = [
+  'This is the text your app has. A computer cannot send letters, only numbers.',
+  'Each character becomes one byte, using ASCII/UTF-8. 31 characters make 31 bytes. This is the payload.',
+  'TCP puts the payload in a segment and adds a 20 byte header: ports, sequence and acknowledgment numbers, flags, window and a checksum.',
+  'IP wraps the segment in a packet with a 20 byte header: source and destination IP, TTL, protocol and its own checksum.',
+  'Ethernet wraps the packet in a frame: 14 byte header with MAC addresses, and a 4 byte CRC at the end. This is what leaves your device. Use the hop buttons to see which fields change on the way.'];
+let anStep = 4, anHop = 0, anPlay = false, anTimer = 0, anPrevHop = -1, assignT = [];
+function anRender(fresh) {
+  const pk = buildPacket(anHop), prev = anHop > 0 ? buildPacket(anHop - 1) : null;
+  $('an-sub').textContent = AN_SUB[anStep];
+  $('an-steps').innerHTML = AN_STEPS.map((t, k) => `<button type="button" data-s="${k}" class="${k === anStep ? 'on' : ''}">${t}</button>`).join('');
+  [...$('an-steps').children].forEach(b => b.onclick = () => { anStep = +b.dataset.s; anPlay = false; $('an-pl').textContent = 'Play'; anRender(true); });
+  $('an-hops').style.display = anStep === 4 ? 'flex' : 'none';
+  $('an-hops').innerHTML = HOPS.map((h, k) => `<button type="button" data-h="${k}" class="${k === anHop ? 'on' : ''}">${h.name}</button>`).join('');
+  [...$('an-hops').children].forEach(b => b.onclick = () => { anHop = +b.dataset.h; anRender(false); });
+  // hex dump
+  const order = [['eth', 4], ['ip', 3], ['tcp', 2], ['data', 1], ['fcs', 4]], cls = {eth: 'l-eth', ip: 'l-ip', tcp: 'l-tcp', data: 'l-data', fcs: 'l-eth'};
+  let h = '';
+  if (anStep === 0) h = `<div class="cbwrap ancb">${BUB(false)}</div><div class="txt assign">${[...MSG].map((c, i) => `<span><b>${c === ' ' ? '␣' : c}</b><u>${MSG_BYTES[i].toString(16).padStart(2, '0')}</u></span>`).join('')}</div>`;
+  else order.forEach(([k, st]) => { if (anStep >= st) { const isNew = fresh && ((k === 'data' && anStep === 1) || (k === 'tcp' && anStep === 2) || (k === 'ip' && anStep === 3) || ((k === 'eth' || k === 'fcs') && anStep === 4)); h += pk[k].bytes.map((b, i) => `<span class="by ${cls[k]}${isNew ? ' new' : ''}" title="${pk[k].name}">${b.toString(16).padStart(2, '0')}${k === 'data' ? `<i>${MSG[i] === ' ' ? '␣' : MSG[i]}</i>` : ''}</span>`).join(''); } });
+  const total = order.reduce((n, [k, st]) => n + (anStep >= st ? pk[k].bytes.length : 0), 0);
+  $('an-hex').innerHTML = `<div class="hexgrid">${h}</div><div class="hexlegend"><span class="by l-eth">Ethernet</span><span class="by l-ip">IP</span><span class="by l-tcp">TCP</span><span class="by l-data">Payload</span><b>${anStep ? total + ' bytes on the wire' : MSG.length + ' characters'}</b></div>`;
