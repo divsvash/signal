@@ -1,9 +1,13 @@
+import {inject} from '@vercel/analytics';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {LineSegments2} from 'three/examples/jsm/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/examples/jsm/lines/LineMaterial.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// Initialize Vercel Analytics
+inject();
 
 const BLUE = 0x2a35a8, WHITE = 0xffffff;
 const root = document.querySelector('.sj-root');

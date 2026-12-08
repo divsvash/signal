@@ -10,6 +10,7 @@
     "build:lib": "vite build -c vite.lib.config.js"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
